@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs><linearGradient id="a" x2=".3" y2="1"><stop stop-color="#ff9d86"/><stop offset="1" stop-color="#ff5486"/></linearGradient><pattern id="p" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".7" fill="#18102e" opacity=".25"/></pattern></defs>
+<path fill="url(#a)" d="M0 0h200v200H0z"/><path fill="#ffd970" d="M0 0h52l148 134v66h-34L0 45z"/>
+<circle cx="110" cy="110" r="81" fill="#16182e"/>
+<g fill="none" stroke="#423959" stroke-width="1.6"><circle cx="110" cy="110" r="74"/><circle cx="110" cy="110" r="68"/><circle cx="110" cy="110" r="61"/><circle cx="110" cy="110" r="54"/><circle cx="110" cy="110" r="46"/></g>
+<path fill="#ffffff17" d="M110 110L50 56Q69 36 95 31zM110 110l61 53q-20 21-48 27z"/>
+<circle cx="110" cy="110" r="35" fill="#66f5cb"/><circle cx="110" cy="110" r="8" fill="#19182e"/>
+<path d="M42 12Q44 45 74 47Q44 49 42 84Q39 49 9 47Q39 44 42 12M164 8Q165 26 184 27Q166 28 164 48Q161 29 145 27Q163 25 164 8M36 139Q38 164 60 166Q37 168 36 195Q34 168 10 166Q34 163 36 139" fill="#fffce1"/>
+<path fill="url(#p)" d="M0 0h200v200H0z"/></svg>
