@@ -126,9 +126,52 @@ function storeFile(id,file){
  tr.oncomplete=()=>{if(urls[id])URL.revokeObjectURL(urls[id]);delete urls[id];if(file)urls[id]=URL.createObjectURL(file);refreshFiles();library()}
  tr.onabort=()=>say('Storage full. Free space on the PC.')
 }
+// Leave the picker unrestricted so Windows can show files with missing or unusual MIME types.
+function chooseAudio(id,button){
+ const input=document.createElement('input')
+ input.type='file'
+ input.onchange=()=>{
+  const file=input.files[0]
+  if(!file)return
+  const original=button.textContent
+  const reject=reason=>alert(file.name+' — '+reason+' Your current clip has been kept.')
+  if(!file.size)return reject('The file is empty.')
+  const probe=document.createElement('video')
+  const url=URL.createObjectURL(file)
+  let finished=false
+  const end=error=>{
+   if(finished)return
+   finished=true
+   clearTimeout(timeout)
+   probe.oncanplay=probe.onerror=null
+   probe.removeAttribute('src')
+   probe.load()
+   URL.revokeObjectURL(url)
+   button.disabled=false
+   button.textContent=original
+   if(error)return reject(error)
+   storeFile(id,file)
+  }
+  const timeout=setTimeout(()=>end('Playback check timed out. Try a local MP3 file.'),30000)
+  button.disabled=true
+  button.textContent='Checking…'
+  probe.preload='auto'
+  probe.muted=true
+  probe.playsInline=true
+  probe.onerror=()=>end('This browser cannot play the file. Try converting it to MP3.')
+  probe.oncanplay=()=>{
+   if(probe.videoWidth||probe.videoHeight)return end('Select an audio recording instead of a video.')
+   if(probe.duration===0)return end('No playable audio was found.')
+   end()
+  }
+  probe.src=url
+  probe.load()
+ }
+ input.click()
+}
 function library(){
  preview.pause()
- dialog('Audio library','<p>Files stay in this browser on this PC. Keep your originals. Demo sounds are placeholders. Use MP3 or WAV and test before the party.</p><div id="slots"></div>')
+ dialog('Audio library','<p>Files stay in this browser on this PC. Keep your originals. Demo sounds are placeholders. Choose MP3, WAV, M4A, AAC, FLAC, OGG, Opus, WebM audio or another format your browser can play. Preview before the party.</p><div id="slots"></div>')
  let box=$('slots')
  parts.forEach(p=>{
  let h=document.createElement('h3');h.textContent=p.name;box.append(h)
@@ -138,8 +181,7 @@ function library(){
  line.innerHTML='<div class="grow">'+a.song+'<small>'+(urls[id]?'Saved on PC':id=='cake'?'Built-in':'Demo')+'</small></div><button aria-label="Preview '+a.song+'">'+icon('play')+'</button><button>'+(urls[id]?'Replace':'Upload')+'</button>'+(urls[id]?'<button aria-label="Remove '+a.song+'">×</button>':'')
  let [listen,upload,remove]=line.querySelectorAll('button')
  listen.onclick=()=>{if(!preview.paused&&preview.src===new URL(source(id),location.href).href)return preview.pause();preview.src=source(id);preview.volume=.4;preview.play().catch(()=>say('Cannot play file'))}
- upload.onclick=()=>{let input=document.createElement('input');input.type='file';input.accept='audio/*,.mp3,.wav,.m4a'
- input.onchange=()=>{let f=input.files[0];if(!f)return;let check=new Audio(),url=URL.createObjectURL(f);check.oncanplay=()=>{check.oncanplay=null;URL.revokeObjectURL(url);storeFile(id,f)};check.onerror=()=>{URL.revokeObjectURL(url);alert('Unable to play this file. Try MP3 or WAV.')};check.src=url};input.click()}
+ upload.onclick=()=>chooseAudio(id,upload)
  if(remove){remove.onclick=()=>{if(confirm('Remove this recording and restore the default?'))storeFile(id,null)}
  let request=db.transaction('audio').objectStore('audio').get(id);request.onsuccess=()=>line.querySelector('small').textContent=request.result?.name||'Saved on PC'}
  box.append(line)
