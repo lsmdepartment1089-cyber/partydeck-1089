@@ -120,14 +120,9 @@ bg.onended=()=>{s.playing=false;changed()}
 effect.onended=()=>{s.fx='';changed()}
 function changed(){draw();broadcast()}
 function refreshFiles(){s.custom=Object.keys(urls);changed()}
-function storeFile(id,file){
- let tr=db.transaction('audio','readwrite'),shelf=tr.objectStore('audio')
- if(file)shelf.put(file,id);else shelf.delete(id)
- tr.oncomplete=()=>{if(urls[id])URL.revokeObjectURL(urls[id]);delete urls[id];if(file)urls[id]=URL.createObjectURL(file);refreshFiles();library()}
- tr.onabort=()=>say('Storage full. Free space on the PC.')
-}
 // Leave the picker unrestricted so Windows can show files with missing or unusual MIME types.
 function chooseAudio(id,button){
+ const target=owner
  const input=document.createElement('input')
  input.type='file'
  input.onchange=()=>{
@@ -150,7 +145,7 @@ function chooseAudio(id,button){
    button.disabled=false
    button.textContent=original
    if(error)return reject(error)
-   storeFile(id,file)
+   if(target===owner)saveUpload(id,file)
   }
   const timeout=setTimeout(()=>end('Playback check timed out. Try a local MP3 file.'),30000)
   button.disabled=true
@@ -169,34 +164,264 @@ function chooseAudio(id,button){
  }
  input.click()
 }
+// Existing unscoped IndexedDB entries remain available for one-time migration.
+// Each signed-in user gets an independent set of cached files and versions.
+const cloud=window.partyClient,tableName='partydeck_audio'
+let owner='',generation=0,local={},copies={},manifest={},busy=false,feedback='',loaded=false,healthy=false
+const allowed=id=>Object.hasOwn(slots,id)&&uploadable(slots[id])
+const keyFor=(uid,id)=>uid?'account/'+uid+'/'+id:id
+const pathFor=row=>row.owner_id+'/'+row.version
+const bucket=()=>cloud.storage.from('partydeck-audio')
+const visibleLibrary=()=>$('modal').open&&$('slots')&&$('heading').textContent==='Audio library'
+function renderLibrary(){if(visibleLibrary())library()}
+function message(t){
+ feedback=t
+ if(visibleLibrary())$('cloudInfo').textContent=t
+ else if(t)say(t)
+}
+function cache(id,record,uid=owner){
+ const g=generation
+ return new Promise((resolve,reject)=>{
+ const tx=db.transaction('audio','readwrite'),store=tx.objectStore('audio'),key=keyFor(uid,id)
+ if(record)store.put(uid?record:record.file,key);else store.delete(key)
+ tx.onabort=()=>reject(Error('PC storage failed. Check free space.'))
+ tx.oncomplete=()=>{
+ if(g===generation){
+ const items=uid?copies:local
+ if(record)items[id]=record;else delete items[id]
+ activate(id);refreshFiles()
+ }
+ resolve()
+ }
+ })
+}
+function activate(id){
+ const rec=owner?copies[id]:local[id]
+ if(urls[id])URL.revokeObjectURL(urls[id])
+ delete urls[id]
+ if(rec)urls[id]=URL.createObjectURL(rec.file)
+ if(bg.dataset?.track===id)bg.dataset.track=''
+}
+function ensure(g){if(g!==generation)throw Error('Account changed.')}
+function result(r){if(r.error)throw r.error;return r.data}
+function describe(e){
+ let m=e?.message||String(e)
+ if(/schema cache|does not exist|not found|row.level security|permission denied/i.test(m))return 'Check that supabase/audio.sql ran in this project and Storage is private.'
+ return m.slice(0,180)
+}
+async function runJob(job){
+ if(busy)return
+ const g=generation
+ busy=true;renderLibrary()
+ try{await job(g)}catch(e){if(g===generation)message('Sync incomplete. '+describe(e))}
+ finally{if(g===generation){busy=false;renderLibrary()}}
+}
+async function latest(g){
+ healthy=false
+ const rows=result(await cloud.from(tableName).select('*').eq('owner_id',owner))
+ ensure(g)
+ manifest=Object.fromEntries(rows.filter(r=>allowed(r.cue)&&r.owner_id===owner).map(r=>[r.cue,r]))
+ healthy=true
+}
+async function push(id,file,g,prior){
+ ensure(g)
+ const uid=owner
+ const row={owner_id:uid,cue:id,version:crypto.randomUUID(),filename:file.name,mime:file.type,bytes:file.size}
+ const path=pathFor(row)
+ result(await bucket().upload(path,file,{upsert:false,contentType:file.type||'application/octet-stream'}))
+ ensure(g)
+ const query=cloud.from(tableName)
+ const response=await (prior?query.update(row).eq('owner_id',uid).eq('cue',id).eq('version',prior.version):query.insert(row)).select('version')
+ ensure(g)
+ if(response.error||!response.data?.length){
+ if(!response.error||response.error.code==='23505')await bucket().remove([path])
+ throw Error(response.error?.message||'The cue changed on another device. Sync again.')
+ }
+ manifest[id]=row
+ if(prior)await bucket().remove([pathFor(prior)]).catch(()=>{})
+ ensure(g)
+ await cache(id,{file,version:row.version})
+}
+function saveUpload(id,file){
+ if(!owner)return runJob(async()=>{await cache(id,{file});message('Saved on this device only. Sign in to transfer it.')})
+ runJob(async g=>{
+ const prior=manifest[id]
+ await cache(id,{file,pending:true,base:prior?.version||null})
+ ensure(g)
+ message('Uploading '+file.name+'…')
+ await latest(g)
+ if(manifest[id]?.version!==prior?.version)throw Error('Another version exists. Choose Use cloud or Send mine.')
+ await push(id,file,g,prior)
+ message('Saved on this PC and in your private library.')
+ })
+}
+async function pull(id,g){
+ const row=manifest[id]
+ const blob=result(await bucket().download(pathFor(row)))
+ ensure(g)
+ if(blob.size!==Number(row.bytes))throw Error('Incomplete download. Try again.')
+ const file=new File([blob],row.filename,{type:row.mime||blob.type})
+ const url=URL.createObjectURL(file),audio=new Audio()
+ try{
+ await new Promise((resolve,reject)=>{
+ const timer=setTimeout(()=>reject(Error('Playback check timed out.')),30000)
+ audio.oncanplay=()=>{clearTimeout(timer);resolve()}
+ audio.onerror=()=>{clearTimeout(timer);reject(Error('Unsupported recording on this PC. Try an MP3.'))}
+ audio.preload='auto';audio.src=url
+ })
+ }finally{audio.oncanplay=audio.onerror=null;audio.removeAttribute('src');audio.load();URL.revokeObjectURL(url)}
+ ensure(g)
+ await cache(id,{file,version:row.version})
+}
+function syncLibrary(migrate=false){
+ if(!owner||!loaded)return
+ return runJob(async g=>{
+ message('Checking your private library…')
+ await latest(g)
+ const failed=[],ids=[...new Set([...Object.keys(manifest),...Object.keys(copies),...(migrate?Object.keys(local):[])])]
+ let done=0
+ for(const id of ids){
+ ensure(g)
+ const row=manifest[id],rec=copies[id]
+ try{
+ message('Syncing '+(++done)+' of '+ids.length+' · '+slots[id].label)
+ if(rec?.pending){
+ if((row?.version||null)!==rec.base)throw Error('Choose Use cloud or Send mine.')
+ await push(id,rec.file,g,row)
+ }else if(row){
+ if(row.version!==rec?.version)await pull(id,g)
+ }else if(rec)await cache(id,null)
+ else if(migrate&&local[id])await push(id,local[id].file,g,null)
+ }catch(e){failed.push(slots[id].label+' — '+describe(e))}
+ }
+ ensure(g)
+ const count=Object.keys(manifest).length
+ message(failed.length?failed.length+' failed. '+failed[0]:'Synced · '+count+' cloud recordings ready on this PC.')
+ })
+}
+async function changeOwner(uid){
+ if(!db||!loaded)return
+ if(owner===uid)return
+ const g=++generation
+ owner=uid;busy=false;healthy=false;copies={};manifest={};feedback=''
+ quiet();preview.pause()
+ Object.keys(urls).forEach(activate)
+ refreshFiles()
+ if(!uid){Object.keys(local).forEach(activate);refreshFiles();renderLibrary();return}
+ busy=true;renderLibrary()
+ const prefix='account/'+uid+'/'
+ const cursor=db.transaction('audio').objectStore('audio').openCursor()
+ cursor.onerror=()=>{if(g===generation){busy=false;message('Could not read cached clips. Reload the page.');renderLibrary()}}
+ cursor.onsuccess=()=>{
+ if(g!==generation)return
+ const row=cursor.result
+ if(row){
+ if(String(row.key).startsWith(prefix)){
+ const id=row.key.slice(prefix.length)
+ if(allowed(id)){copies[id]=row.value;activate(id)}
+ }
+ row.continue()
+ }else{busy=false;refreshFiles();syncLibrary()}
+ }
+}
+function libraryLogin(){
+ dialog('Sign in to sync','<p>Use your PartyDeck host account on both computers. Switching libraries stops playback.</p><form id="cloudForm"><label>Email</label><input id="cloudEmail" aria-label="Email" type="email" required autocomplete="username"><label>Password</label><input id="cloudPass" aria-label="Password" type="password" required autocomplete="current-password"><button class="mint">Sign in</button><p id="err" role="alert"></p></form>')
+ $('cloudForm').onsubmit=async e=>{
+ e.preventDefault()
+ try{
+ const data=result(await cloud.auth.signInWithPassword({email:$('cloudEmail').value.trim(),password:$('cloudPass').value}))
+ await changeOwner(data.user.id)
+ library()
+ }catch(e){if($('err'))$('err').textContent=describe(e)}
+ }
+}
 function library(){
+ const top=visibleLibrary()?$('modal').scrollTop:0
  preview.pause()
- dialog('Audio library','<p>Files stay in this browser on this PC. Keep your originals. Demo sounds are placeholders. Choose MP3, WAV, M4A, AAC, FLAC, OGG, Opus, WebM audio or another format your browser can play. Preview before the party.</p><div id="slots"></div>')
+ dialog('Audio library','<div id="cloudButtons" class="row" style="flex-wrap:wrap"></div><p id="cloudInfo" role="status"></p><div id="migration"></div><p>MP3, WAV, M4A and other browser-compatible audio. Preview before the party. Keep your original files.</p><div id="slots"></div>')
+ function button(parent,title,fn){
+ const b=document.createElement('button');b.textContent=title;b.disabled=busy;b.onclick=fn;parent.append(b);return b
+ }
+ const controls=$('cloudButtons')
+ if(owner){
+ button(controls,'Sync now',()=>syncLibrary()).className='mint'
+ button(controls,'Sign out',async()=>{await cloud.auth.signOut({scope:'local'});await changeOwner('')})
+ $('cloudInfo').textContent=feedback||'Opening private library…'
+ const missing=Object.keys(local).filter(id=>!manifest[id]&&!copies[id])
+ if(healthy&&missing.length){
+ const box=$('migration')
+ const note=document.createElement('p')
+ note.textContent=missing.length+' local recordings can fill empty cloud slots. Existing cloud cues stay unchanged.'
+ box.append(note)
+ button(box,'Transfer laptop files',()=>{if(confirm('Copy '+missing.length+' local recordings from this browser to your signed-in account?'))syncLibrary(true)})
+ }
+ }else{
+ button(controls,'Sign in to sync',libraryLogin).className='mint'
+ $('cloudInfo').textContent=feedback||'Local only. Sign in to copy existing clips and sync future uploads.'
+ }
  let box=$('slots')
  parts.forEach(p=>{
  let h=document.createElement('h3');h.textContent=p.name;box.append(h)
  p.ids.forEach(id=>{
- let a=slots[id];if(!uploadable(a))return
- let line=document.createElement('div');line.className='slot'
- line.innerHTML='<div class="grow">'+a.song+'<small>'+(urls[id]?'Saved on PC':id=='cake'?'Built-in':'Demo')+'</small></div><button aria-label="Preview '+a.song+'">'+icon('play')+'</button><button>'+(urls[id]?'Replace':'Upload')+'</button>'+(urls[id]?'<button aria-label="Remove '+a.song+'">×</button>':'')
- let [listen,upload,remove]=line.querySelectorAll('button')
- listen.onclick=()=>{if(!preview.paused&&preview.src===new URL(source(id),location.href).href)return preview.pause();preview.src=source(id);preview.volume=.4;preview.play().catch(()=>say('Cannot play file'))}
- upload.onclick=()=>chooseAudio(id,upload)
- if(remove){remove.onclick=()=>{if(confirm('Remove this recording and restore the default?'))storeFile(id,null)}
- let request=db.transaction('audio').objectStore('audio').get(id);request.onsuccess=()=>line.querySelector('small').textContent=request.result?.name||'Saved on PC'}
+ const a=slots[id];if(!uploadable(a))return
+ const rec=owner?copies[id]:local[id],row=manifest[id]
+ const line=document.createElement('div');line.className='slot'
+ line.innerHTML='<div class="grow">'+a.song+'<small></small></div>'
+ const label=line.querySelector('small')
+ label.textContent=rec?rec.file.name+' · '+(!owner?'Local only':rec.pending?'Upload pending':row?.version===rec.version?'Synced':'Cached'):row?'Download needed':id==='cake'?'Built-in':'Demo'
+ const listen=button(line,'',()=>{if(!preview.paused&&preview.src===new URL(source(id),location.href).href)return preview.pause();preview.src=source(id);preview.volume=.4;preview.play().catch(()=>say('Cannot play file'))})
+ listen.innerHTML=icon('play');listen.ariaLabel='Preview '+a.song
+ const upload=button(line,rec||row?'Replace':'Upload',()=>chooseAudio(id,upload))
+ if(rec||row){
+ const remove=button(line,'×',()=>{
+ if(!confirm(owner?'Remove this cue from your cloud library and synced devices?':'Remove this local recording?'))return
+ runJob(async g=>{
+ if(owner){
+ if(!healthy)throw Error('Sync before removing a recording.')
+ if(row){
+ const removed=result(await cloud.from(tableName).delete().eq('owner_id',owner).eq('cue',id).eq('version',row.version).select('version'))
+ ensure(g)
+ if(!removed.length)throw Error('Cue changed elsewhere. Sync again.')
+ delete manifest[id]
+ const cleanup=await bucket().remove([pathFor(row)])
+ ensure(g)
+ if(cleanup.error)message('Cue removed. Storage cleanup failed.')
+ }
+ }
+ await cache(id,null)
+ message('Recording removed from this library.')
+ })
+ })
+ remove.ariaLabel='Remove '+a.song
+ }
  box.append(line)
+ if(owner&&rec?.pending&&row){
+ const conflict=document.createElement('div');conflict.className='row';box.append(conflict)
+ button(conflict,'Use cloud',()=>{if(confirm('Replace the pending copy with the cloud version?'))runJob(async g=>{await pull(id,g);message('Cloud version restored.')})})
+ button(conflict,'Send mine',()=>{if(confirm('Replace the cloud version with this recording?'))runJob(async g=>{await push(id,rec.file,g,row);message('Saved to cloud.')})})
+ }
  })
  })
+ $('modal').scrollTop=top
 }
-$('library').onclick=()=>db?library():say('Enable browser storage for uploads.')
+$('library').onclick=()=>loaded?library():say('Waiting for local storage. Enable browser storage for uploads.')
 gain('music',s.music);gain('effects',s.effects)
 if(!remote){
- let request=indexedDB.open('PartyDeckAudio',1)
+ const request=indexedDB.open('PartyDeckAudio',1)
  request.onupgradeneeded=()=>request.result.createObjectStore('audio')
  request.onsuccess=()=>{
  db=request.result
- let cursor=db.transaction('audio').objectStore('audio').openCursor()
- cursor.onsuccess=()=>{let row=cursor.result;if(row){urls[row.key]=URL.createObjectURL(row.value);row.continue()}else{s.ready=true;refreshFiles()}}
+ const cursor=db.transaction('audio').objectStore('audio').openCursor()
+ cursor.onsuccess=async()=>{
+ const row=cursor.result
+ if(row){if(allowed(row.key)){local[row.key]={file:row.value};activate(row.key)}row.continue();return}
+ s.ready=loaded=true;refreshFiles()
+ if(cloud){
+ cloud.auth.onAuthStateChange((event,session)=>setTimeout(()=>changeOwner(session?.user.id||''),0))
+ const {data}=await cloud.auth.getSession()
+ await changeOwner(data.session?.user.id||'')
+ }
+ }
  }
  request.onerror=()=>{s.ready=true;say('Browser storage unavailable. Demo only.')}
 }
