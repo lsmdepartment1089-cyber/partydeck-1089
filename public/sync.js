@@ -2,7 +2,7 @@
 // The PC alone owns the playback state. No recordings or microphone streams are sent.
 const client=window.partyClient, device=crypto.randomUUID()
 let room='',bus,pc,channel,token='',online=false,lastAck=0,rtcTime=0,subscribed=false
-let connectedAt=0,partner='',lastSeen=0,lastSeq=0,seq=0,ack=0,lastTap=0,lastState=0
+let connectedAt=0,partner='',lastPartner='',lastSeen=0,lastSeq=0,seq=0,ack=0,lastTap=0,lastState=0
 const status=t=>$('connection').textContent=t
 function direct(){return channel?.readyState==='open'}
 function relay(msg){
@@ -22,7 +22,8 @@ function send(op,v){
  const n=++seq
  lastTap=Date.now()
  post({kind:'cmd',op,v,n,to:partner})
- setTimeout(()=>{if(ack<n&&online&&n===seq)say('No confirmation yet. Check the PC.')},1800)
+ const msg={kind:'cmd',op,v,n,to:partner}
+ setTimeout(()=>{if(ack<n&&online){if(direct()&&subscribed)relay(msg);if(n===seq)setTimeout(()=>{if(ack<n&&online&&n===seq)say('No confirmation yet. Check the PC.')},1200)}},1500)
 }
 function broadcast(){
  if(!remote&&partner)post({kind:'state',state:s,n:lastSeq,to:partner})
@@ -32,7 +33,9 @@ function receive(msg){
  if(!remote&&msg.kind==='hello'){
  if(partner!==msg.from){
  if(partner&&Date.now()-lastSeen<6500)return
- clearPeer();partner=msg.from;lastSeq=0
+ clearPeer();partner=msg.from
+ if(msg.from!==lastPartner)lastSeq=0
+ lastPartner=msg.from
  }
  lastSeen=Date.now();online=true;broadcast()
  }else if(remote&&msg.kind==='state'){
@@ -43,7 +46,7 @@ function receive(msg){
  if($('pin')&&$('modal').open)$('modal').close()
  if(!direct()&&Date.now()-rtcTime>30000&&subscribed)link().catch(()=>{})
  }else if(msg.from!==partner)return
- else if(msg.kind==='bye'){clearPeer();partner='';online=false;rtcTime=0;status('Peer disconnected');return}
+ else if(msg.kind==='bye'){clearPeer();partner='';online=false;rtcTime=0;ack=0;status('Peer disconnected');return}
  else if(!remote&&msg.kind==='cmd'&&msg.n>lastSeq){
  lastSeen=Date.now();lastSeq=msg.n;perform(msg)
  }else if(!remote&&msg.kind==='offer')link(msg.data).catch(()=>{})
@@ -87,7 +90,7 @@ function tick(){
  if(!room)return
  if(Date.now()-connectedAt>=14400000){detach();say('Four-hour session ended. Pair again.');return}
  if(online&&Date.now()-lastSeen>7500){
- clearPeer();online=false;partner='';rtcTime=0;lastState='';status('Reconnecting…')
+ clearPeer();online=false;partner='';rtcTime=0;lastState='';ack=0;status('Reconnecting…')
  }
  if(remote&&(direct()||subscribed))post({kind:'hello'})
 }
