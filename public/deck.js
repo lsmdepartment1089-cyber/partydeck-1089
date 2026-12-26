@@ -344,6 +344,7 @@ function library(){
  const b=document.createElement('button');b.textContent=title;b.disabled=busy;b.onclick=fn;parent.append(b);return b
  }
  const controls=$('cloudButtons')
+ button(controls,'Export offline',exportPack)
  if(owner){
  button(controls,'Sync now',()=>syncLibrary()).className='mint'
  button(controls,'Sign out',async()=>{await cloud.auth.signOut({scope:'local'});await changeOwner('')})
@@ -427,3 +428,13 @@ if(!remote){
  request.onerror=()=>{s.ready=true;say('Browser storage unavailable. Demo only.')}
 }
 draw()
+
+function exportPack(){
+ if(busy||!loaded)return say('Wait until the library is ready.')
+ const entries=Object.keys(urls).filter(allowed).map(id=>[id,(owner?copies:local)[id]?.file]).filter(x=>x[1])
+ if(!entries.length)return alert('No saved recordings. Sync or upload your tracks first.')
+ if(!confirm('Export '+entries.length+' saved recordings from the active library? Keep this backup private.'))return
+ const header=JSON.stringify({format:'partydeck1',tracks:entries.map(([id,f])=>({id,name:f.name||id,size:f.size,type:f.type}))})
+ const url=URL.createObjectURL(new Blob([header,'\n',...entries.map(x=>x[1])],{type:'application/octet-stream'}))
+ const a=document.createElement('a');a.href=url;a.download='PartyDeck-Audio.pdeck';a.click();setTimeout(()=>URL.revokeObjectURL(url),120000)
+}
