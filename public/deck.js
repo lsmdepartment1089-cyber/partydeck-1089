@@ -115,8 +115,7 @@ function perform({op,v}){
  if(remote||!s.ready)return
  if(op=='part'&&Number.isInteger(v)&&parts[v]){
  let old=s.part;if(parts[v].wait||slots[parts[v].ids[0]].type==='fx')quiet();else stopFX();s.part=v;s.round=0
- if(v===7&&old!==7){s.before=s.music;gain('music',Math.min(15,s.music))}
- if(old===7&&v!==7)gain('music',s.before??40)
+ loadMix(v)
  if(!parts[v].wait)cue(parts[v].ids[0])
  }else if(op=='cue'&&parts[s.part].ids.includes(v))cue(v)
  else if(op=='stop'){quiet();preview.pause()}
@@ -386,6 +385,7 @@ function library(){
  label.parentElement.append(meter)
  const listen=button(line,'',()=>window.balancedPreview(id))
  listen.innerHTML=icon('play');listen.ariaLabel='Preview '+a.song
+ if(rec){const cut=button(line,'Trim',()=>window.openTrim(id));cut.className='cut';cut.ariaLabel='Trim '+a.song}
  const upload=button(line,rec||row?'Replace':'Upload',()=>chooseAudio(id,upload))
  if(rec||row){
  const remove=button(line,'×',()=>{

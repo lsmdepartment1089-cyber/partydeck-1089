@@ -3,7 +3,7 @@ const defaultOrder=parts.map((_,i)=>i)
 const steps=[['pray'],['girl','clap','stomp','turn','pose','magic','snap','pick','see'],['celebrate'],['katy'],['qa'],['warm','pass','freeze','resume'],['bring','drop'],['banana'],['kembot','baile','kembot','round2','dance','interview','reveal','applause'],['cake','blow','cheer','violin'],['meal','dinner'],[...parts[11].ids],[...parts[12].ids]]
 const quickIDs=['applause','pick','see','cheer']
 function readSetting(k,d){try{return JSON.parse(localStorage.getItem('pd4:'+k))??d}catch{return d}}
-function saveSetting(k,d){try{localStorage.setItem('pd4:'+k,JSON.stringify(d))}catch{say('Settings unavailable on this device')}}
+function saveSetting(k,d){try{localStorage.setItem('pd4:'+k,JSON.stringify(d))}catch{if(k==='presets')alert('Unable to save preset. Check browser storage.');else say('Settings unavailable on this device')}}
 const presets=readSetting('presets',[{name:'Birthday',order:defaultOrder,steps,levels:{}}])
 // Extend previously saved custom rundowns without reordering their original entries.
 for(const preset of presets){
@@ -26,6 +26,89 @@ function mixLevel(){bg.volume=s.music/100*(s.fx&&s.smart ? .32 : 1)}
 const oldGain=gain,oldQuietFX=stopFX
 gain=(k,v)=>{oldGain(k,v);mixLevel()}
 stopFX=()=>{afterMeal=false;oldQuietFX();mixLevel()}
+// Every named program has its own 13 mixes. Live slider movements stay temporary.
+function mixFor(index){
+ const v=plan.mixes?.[index]
+ return {music:v?.music??(index===7?15:40),effects:v?.effects??80}
+}
+function setMix(index,mix){
+ plan.mixes??={}
+ plan.mixes[index]={music:mix.music,effects:mix.effects}
+ saveSetting('presets',presets)
+}
+function loadMix(index){
+ const m=mixFor(index)
+ gain('music',m.music);gain('effects',m.effects)
+}
+function drawMix(box,index){
+ const values=mixFor(index)
+ const panel=document.createElement('div');panel.className='partMix'
+ for(const [key,name] of [['music','Music'],['effects','FX']]){
+  const line=document.createElement('label')
+  line.innerHTML='<span>'+name+'</span><input type="range" min="0" max="100"><output></output>'
+  const slider=line.querySelector('input'),out=line.querySelector('output')
+  slider.value=values[key];out.textContent=slider.value+'%'
+  slider.oninput=()=>{out.textContent=slider.value+'%'}
+  slider.onchange=()=>{
+   values[key]=+slider.value;setMix(index,values)
+   if(index===s.part){gain(key,values[key]);changed()}
+  }
+  panel.append(line)
+ }
+ box.append(panel)
+}
+if(!remote){
+ loadMix(s.part)
+ $('saveMix').onclick=()=>{
+  try{
+   const prior=structuredClone(plan.mixes||{})
+   plan.mixes??={}
+   plan.mixes[s.part]={music:s.music,effects:s.effects}
+   try{localStorage.setItem('pd4:presets',JSON.stringify(presets))}catch{plan.mixes=prior;throw Error()}
+   say(parts[s.part].name+' saved · Music '+s.music+'% · FX '+s.effects+'%')
+  }catch{say('Could not save. Check browser storage.')}
+ }
+}
+function exportSetup(){
+ const setup={version:1,name:plan.name,mixes:parts.map((_,i)=>mixFor(i)),levels:plan.levels,cuts:readSetting('cuts',{})}
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(setup,null,2)],{type:'application/json'}))
+ link.download='PartyDeck-Mix.json';link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+function importSetup(){
+ const input=document.createElement('input');input.type='file';input.accept='.json'
+ input.onchange=async()=>{
+  if(!input.files[0])return
+  try{
+   if(input.files[0].size>1500000)throw Error()
+   const o=JSON.parse(await input.files[0].text())
+   const valid=n=>Number.isFinite(n)&&n>=0&&n<=100
+   if(o.version!==1||!Array.isArray(o.mixes)||o.mixes.length!==parts.length||!o.mixes.every(m=>valid(m.music)&&valid(m.effects)))throw Error()
+   const levels={}
+   for(const [id,value] of Object.entries(o.levels)){
+    if(!allowed(id)||!valid(value))throw Error()
+    levels[id]=value
+   }
+   const cuts=readSetting('cuts',{})
+   for(const [k,v] of Object.entries(o.cuts)){
+    if(!/^[a-z0-9]+:[a-f0-9]{64}$/.test(k)||!Number.isFinite(v[0])||v[0]<0||!Number.isFinite(v[1])||v[1]<=v[0])throw Error()
+    cuts[k]=[v[0],v[1]]
+   }
+   if(s.playing||s.fx)return alert('Stop playback before importing settings.')
+   if(!confirm('Create a copy of your current program with the imported mix? Matching audio trims will be updated across presets.'))return
+   const copy=structuredClone(plan)
+   copy.name=String(o.name||'Party').slice(0,30)+' · imported'
+   copy.mixes=o.mixes;copy.levels=levels
+   localStorage.setItem('pd4:cuts',JSON.stringify(cuts))
+   localStorage.setItem('pd4:presets',JSON.stringify([...presets,copy]))
+   localStorage.setItem('pd4:chosen',presets.length)
+   location.reload()
+  }catch{alert('Could not import. Use a PartyDeck-Mix.json file and check browser storage.')}
+ }
+ input.click()
+}
+
 function upcoming(){if(s.part===10&&s.pos===1&&!urls.dinner)return '';return plan.steps[s.part][s.pos]||''}
 const basePerform=perform
 perform=({op,v})=>{
@@ -47,7 +130,7 @@ perform=({op,v})=>{
  basePerform({op,v})
  const id=op==='part'?parts[v]?.ids[0]:op==='cue'?v:''
  if(id==='meal'&&s.smart&&urls.dinner)afterMeal=true
- if(id&&s.bg&&(id===s.bg||id==='round2')&&plan.levels[s.bg]!=null){gain('music',plan.levels[s.bg]);changed()}
+
 }
 effect.onended=()=>{
  s.fx=''
@@ -109,7 +192,9 @@ draw()
 
 // Editable, device-local presets keep original audio slot identifiers.
 function builder(){
- dialog('Program builder','<div class="row"><select aria-label="Preset" id="preset"></select><button id="clone">New copy</button></div><p>Changes save on this PC. Choose a part to change the order of its cues or set music levels. The opening cue stays first.</p><div id="arrange"></div>')
+ dialog('Program builder','<div class="row"><select aria-label="Preset" id="preset"></select><button id="clone">New copy</button></div><p>Expand a part to set music and FX levels. Changes save on this PC. Per-song values override Music. Clear them to use the part level.</p><div class="cutActions"><button id="mixOut">Export setup</button><button id="mixIn">Import setup</button></div><p>Setup files include mixes and trim points. Transfer recordings separately.</p><div id="arrange"></div>')
+ $('mixOut').onclick=exportSetup
+ $('mixIn').onclick=importSetup
  presets.forEach((p,i)=>$('preset').add(new Option(p.name,i,false,p===plan)))
  $('preset').onchange=e=>selectPlan(+e.target.value)
  $('clone').onclick=()=>{
@@ -120,7 +205,7 @@ function builder(){
  }
  function selectPlan(i){
  chosen=i;plan=presets[i];s.order=plan.order;s.pos=0
- saveSetting('chosen',i);commit();builder()
+ saveSetting('chosen',i);loadMix(s.part);commit();builder()
  }
  function commit(){saveSetting('presets',presets);changed()}
  function shift(parent,arr,i,min,onchange){
@@ -138,7 +223,7 @@ function builder(){
  $('arrange').append(det)
  shift(det.firstChild,plan.order,i,0,builder)
  function rows(){
- const box=det.lastChild;box.replaceChildren()
+ const box=det.lastChild;box.replaceChildren();drawMix(box,id)
  plan.steps[id].forEach((key,j)=>{
  const line=document.createElement('div');line.className='row'
  line.innerHTML='<span class="grow">'+slots[key].label+'</span>';box.append(line)
@@ -215,6 +300,154 @@ if(!remote){
   return ctx.state==='running'?Promise.resolve():ctx.resume()
  }
  document.addEventListener('click',()=>{try{wake().catch(()=>{})}catch{}},true)
+ // Cut points belong to the exact file and cue. Original bytes are never overwritten.
+ function formatTime(t){
+  const n=Math.round(t*100)
+  return Math.floor(n/6000)+':'+(Math.floor(n/100)%60).toString().padStart(2,'0')+'.'+String(n%100).padStart(2,'0')
+ }
+ function seconds(text){
+  const value=text.trim()
+  if(!/^(?:\d+:)?\d+(?:\.\d{1,3})?$/.test(value))return NaN
+  const a=value.split(':').map(Number)
+  return a.length===1?a[0]:a[1]>=60?NaN:a[0]*60+a[1]
+ }
+ function selected(buffer,lo,hi){
+  if(!Number.isFinite(lo)||!Number.isFinite(hi)||lo<0||hi>buffer.duration+.006||hi-lo<.05)throw Error('Select at least 0.05 seconds inside the recording.')
+  hi=Math.min(hi,buffer.duration)
+  const i=Math.floor(lo*buffer.sampleRate),end=Math.min(buffer.length,Math.ceil(hi*buffer.sampleRate))
+  const m=measureTrack({length:end-i,sampleRate:buffer.sampleRate,duration:hi-lo,numberOfChannels:buffer.numberOfChannels,getChannelData:c=>buffer.getChannelData(c).subarray(i,end)})
+  return {...m,start:lo,end:hi}
+ }
+ async function recordID(id,data){
+  if(!urls[id]||!globalThis.crypto?.subtle)return ''
+  const digest=await crypto.subtle.digest('SHA-256',data)
+  return id+':'+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
+ }
+ function saveRegion(id,rec,range){
+  if(!rec.identity||key(id)!==rec.key)throw Error('Track changed. Reopen the editor.')
+  const m=range?selected(rec.buffer,...range):measureTrack(rec.buffer)
+  const cuts=readSetting('cuts',{})
+  if(range)cuts[rec.identity]=[m.start,m.end]
+  else delete cuts[rec.identity]
+  localStorage.setItem('pd4:cuts',JSON.stringify(cuts))
+  rec.stats=m;rec.range=range?[m.start,m.end]:null
+  metrics.set(rec.key,m)
+  if(!cache.has(rec.key)){count+=bytes(rec.buffer);touch(rec.key,rec)}
+  if(s.bg===id&&!s.playing){s.bg='';changed()}
+ }
+ window.openTrim=async id=>{
+  if(s.playing||s.fx||waiting){$('cloudInfo').textContent='Stop playback before trimming.';return}
+  clearPreview()
+  const top=$('modal').scrollTop
+  dialog('Trim audio','<p id="opening">Preparing waveform…</p>')
+  const marker=$('opening')
+  let rec
+  try{
+   rec=await prepare(id)
+   if(!rec.identity)throw Error('Open the HTTPS site or use Chrome on the PC to trim.')
+  }catch(e){if(marker.isConnected)marker.textContent=e.message||'Could not open this recording.';return}
+  if(!marker.isConnected||!$('modal').open)return
+  const {buffer}=rec,duration=buffer.duration
+  let [lo,hi]=rec.range||[0,duration],head=lo,started=0,from=0,anim=0
+  const peaks=new Float32Array(700)
+  for(let c=0;c<buffer.numberOfChannels;c++){
+   const x=buffer.getChannelData(c)
+   for(let i=0;i<x.length;i++){
+    const bin=Math.floor(i*peaks.length/x.length)
+    peaks[bin]=Math.max(peaks[bin],Math.abs(x[i]))
+   }
+  }
+  dialog('Trim audio',`
+   <section class="cutBox">
+   <div class="row"><strong id="cutSong"></strong><small id="fullLength"></small></div>
+   <div id="wave"><canvas id="peaks" width="1400" height="216"></canvas><i id="cursor"></i></div>
+   <div class="row"><output id="playTime"></output><span id="spanTime"></span></div>
+   <p>Click the waveform to seek. Type minutes and seconds or adjust the sliders.</p>
+   <div class="cutRow"><label for="inText">Start</label><input type="text" id="inText"><input aria-label="Start seconds" type="range" id="inPos"><button id="markIn">Set here</button></div>
+   <div class="cutRow"><label for="outText">End</label><input type="text" id="outText"><input aria-label="End seconds" type="range" id="outPos"><button id="markOut">Set here</button></div>
+   <div class="cutActions"><button id="playCut">▶ Selection</button><button id="playHere">▶ From cursor</button><button id="halt">Stop</button></div>
+   <p id="cutMsg" role="status">Music loops within the selection. One-shot cues play it once.</p>
+   <div class="cutActions"><button id="returnLib">Cancel</button><button id="fullClip">Reset trim</button><button class="mint" id="saveCut">Save trim</button></div></section>`)
+  $('modal').scrollTop=0
+  $('cutSong').textContent=slots[id].song
+  $('fullLength').textContent=formatTime(duration)+' total'
+  const canvas=$('peaks'),pen=canvas.getContext('2d'),message=$('cutMsg')
+  function position(t){
+   head=Math.min(duration,Math.max(0,t))
+   $('cursor').style.left=(100*head/duration)+'%'
+   $('playTime').textContent=formatTime(head)
+  }
+  function refresh(){
+   $('inText').value=formatTime(lo);$('outText').value=formatTime(hi)
+   $('inPos').value=lo;$('outPos').value=hi
+   $('spanTime').textContent=formatTime(hi-lo)+' selected'
+   pen.fillStyle='#10121a';pen.fillRect(0,0,1400,216)
+   pen.fillStyle='#173c36';pen.fillRect(lo/duration*1400,0,(hi-lo)/duration*1400,216)
+   const scale=98/Math.max(.001,...peaks)
+   peaks.forEach((v,i)=>{
+    const h=Math.max(1,v*scale)
+    pen.fillStyle=i/700>=lo/duration&&i/700<=hi/duration?'#70efd0':'#50586d'
+    pen.fillRect(i*2,108-h,1.6,h*2)
+   })
+   pen.fillStyle='#ffcf45'
+   for(const t of [lo,hi])pen.fillRect(Math.min(1396,1400*t/duration),0,4,216)
+   position(head)
+  }
+  function stop(){cancelAnimationFrame(anim);clearPreview()}
+  function setRange(a,b){
+   stop()
+   if(!Number.isFinite(a)||!Number.isFinite(b)||a<0||b>duration+.006||b-a<.05){
+    message.textContent='Use a valid range within the recording, for example 0:12.50 to 0:25.00.'
+    refresh();return
+   }
+   lo=a;hi=Math.min(duration,b);message.textContent='Preview the selection, then save.'
+   refresh()
+  }
+  for(const side of ['in','out']){
+   const slider=$(side+'Pos'),field=$(side+'Text')
+   slider.min=0;slider.step=.01;slider.max=duration
+   const adjust=t=>{if(side==='in')setRange(t,hi);else setRange(lo,t);position(side==='in'?lo:hi)}
+   slider.oninput=()=>adjust(+slider.value)
+   field.onchange=()=>adjust(seconds(field.value))
+   field.onkeydown=e=>{if(e.key==='Enter')field.blur()}
+  }
+  canvas.onclick=e=>{stop();position((e.clientX-canvas.getBoundingClientRect().left)/canvas.getBoundingClientRect().width*duration)}
+  $('markIn').onclick=()=>setRange(head,hi)
+  $('markOut').onclick=()=>setRange(lo,head)
+  async function audition(a,b){
+   stop()
+   if(s.playing||s.fx||waiting){message.textContent='Stop the show before previewing.';return}
+   const token=previewTicket
+   try{
+    const stats=selected(buffer,a,b)
+    await wake()
+    if(token!==previewTicket||!canvas.isConnected||!$('modal').open)return
+    preview.volume=.23;preview.start(id,{buffer,stats},false)
+    started=ctx.currentTime;from=a
+    function tick(){
+     if(!canvas.isConnected||token!==previewTicket)return
+     position(Math.min(b,from+ctx.currentTime-started))
+     if(!preview.paused)anim=requestAnimationFrame(tick)
+    }
+    tick()
+   }catch(e){message.textContent=e.message}
+  }
+  $('playCut').onclick=()=>audition(lo,hi)
+  $('playHere').onclick=()=>audition(head,duration)
+  $('halt').onclick=stop
+  function back(){stop();library();$('modal').scrollTop=top}
+  $('returnLib').onclick=back
+  function storeRange(range){
+   stop()
+   if(waiting||s.playing||s.fx){message.textContent='Stop playback before saving.';return}
+   try{saveRegion(id,rec,range);back();$('cloudInfo').textContent=range?'Trim saved on this PC. Original file retained.':'Full recording restored.'}
+   catch(e){message.textContent=e.message}
+  }
+  $('saveCut').onclick=()=>storeRange([lo,hi])
+  $('fullClip').onclick=()=>storeRange(null)
+  refresh()
+ }
+
  function key(id){return urls[id]||'sample'+slots[id].sample}
  function touch(k,rec){
   cache.delete(k);cache.set(k,rec)
@@ -225,11 +458,13 @@ if(!remote){
   if(!response.ok)throw Error('Recording unavailable')
   const data=await response.arrayBuffer()
   decoder??=new OfflineAudioContext(2,1,44100)
+  const identity=await recordID(id,data)
   const buffer=await decoder.decodeAudioData(data)
   if(k!==key(id))throw Error('Recording changed')
-  const stats=metrics.get(k)||measureTrack(buffer)
+  const range=identity?readSetting('cuts',{})[identity]:null
+  const stats=range?selected(buffer,...range):metrics.get(k)||measureTrack(buffer)
   metrics.set(k,stats)
-  const rec={buffer,stats}
+  const rec={buffer,stats,range,identity,key:k}
   count+=bytes(buffer)
   while(count>160*1024*1024&&cache.size){
    const old=cache.keys().next().value
@@ -248,7 +483,8 @@ if(!remote){
  function info(id){
   const m=metrics.get(key(id))
   if(!m)return 'Pending scan'
-  return (m.trim<-3?'Loud · ':m.trim>2?'Quiet · ':'Balanced · ')+(m.trim>0?'+':'')+m.trim.toFixed(1)+' dB adjustment · peak '+m.pk.toFixed(1)+' dBFS'
+  const excerpt=cache.get(key(id))?.range
+  return (excerpt?formatTime(excerpt[0])+' – '+formatTime(excerpt[1])+' · ':'')+(m.trim<-3?'Loud · ':m.trim>2?'Quiet · ':'Balanced · ')+(m.trim>0?'+':'')+m.trim.toFixed(1)+' dB adjustment · peak '+m.pk.toFixed(1)+' dBFS'
  }
  // A player only has a single active source. Source changes share one audio-clock boundary.
  function player(kind){
@@ -309,7 +545,7 @@ if(!remote){
   if(afterMeal&&s.part===10){afterMeal=false;perform({op:'cue',v:'dinner'})}
   else changed()
  }
- mixLevel=()=>{bg.volume=s.music/100*(s.fx ? .30 : 1)}
+ mixLevel=()=>{bg.volume=(slots[s.bg]?.type==='drop'?s.effects:s.music)/100*(s.fx ? .30 : 1)}
  let readyTrack,previewTicket=0
  function clearPreview(){previewTicket++;preview.pause()}
  $('modal').onclose=clearPreview
@@ -341,7 +577,12 @@ if(!remote){
   if(type==='resume'){if(s.bg!=='pass')cue('pass');else resume();return}
   if(id==='finaldrop'){bg.pause();s.bg='';s.playing=false}
   if(type==='fx'){stopFX();s.fx=id;mixLevel();effect.start(id,readyTrack,false);return}
-  stopFX();s.bg=id;s.playing=true
+  stopFX()
+  const previous=s.bg
+  s.bg=id;s.playing=true
+  if(plan.levels[id]!=null)gain('music',plan.levels[id])
+  else if(plan.levels[previous]!=null)gain('music',mixFor(s.part).music)
+  mixLevel()
   if(id==='baile')s.round=1
   if(id==='kembot'||id==='dance')s.round=0
   bg.start(id,readyTrack,type==='music'&&id!=='dance')

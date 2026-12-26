@@ -1,11 +1,36 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>PartyDeck · Birthday show</title><link rel="stylesheet" href="/deck.css"><link rel="stylesheet" href="/host.css"><link rel="manifest" href="/host.webmanifest"><link rel="apple-touch-icon" href="/host192.png"><meta name="theme-color" content="#101117"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>PartyDeck · Birthday show</title><link rel="stylesheet" href="/deck.css"><link rel="stylesheet" href="/host.css"><link rel="manifest" href="/host.webmanifest"><link rel="apple-touch-icon" href="/host192.png"><meta name="theme-color" content="#101117"><style>.remote #saveMix{display:none}
+#saveMix{border-color:#736239;color:#ffda79;min-height:40px}
+#tools{flex-wrap:wrap}
+#tools button{min-width:99px}
+.slot{flex-wrap:wrap}
+.slot .grow{min-width:140px}
+.slot small{font-size:12px}
+.slot button.cut{color:#75e8cb;border-color:#386259}
+.partMix{border-bottom:1px solid #383c48;padding:8px 0 12px;margin-bottom:10px}
+.partMix label{gap:10px;margin:4px 0}
+.partMix label span{width:52px}
+#arrange .partMix input[type=range],.cutBox input[type=range]{width:100%;flex:1;padding:0;margin:0;min-width:0;height:32px}
+.cutBox{margin-top:18px}
+.cutBox #wave{overflow:hidden;border-radius:12px;position:relative;margin:14px 0 6px}
+.cutBox canvas{width:100%;height:108px;display:block;cursor:crosshair}
+#cursor{position:absolute;top:0;bottom:0;width:2px;background:white;pointer-events:none}
+.cutBox output,.cutBox #spanTime{width:auto;font:600 14px monospace;color:#90f6d8}
+.cutBox .cutRow{display:grid;grid-template-columns:44px 96px minmax(0,1fr) auto;gap:12px;align-items:center;margin:9px 0}
+.cutBox input[type=text]{border:1px solid #494e5c;background:#101219;color:white;border-radius:8px;padding:10px 6px;margin:0;width:100%;font:16px monospace;text-align:center}
+.cutBox button{padding:9px 12px}
+.cutActions{display:flex;gap:7px;margin-top:15px;flex-wrap:wrap}
+.cutActions button{flex:auto}
+#playCut{background:#20433e;color:#9effdb;border-color:#3e7d69}
+#cutMsg{min-height:36px}
+@media(max-width:480px){.cutBox .cutRow{grid-template-columns:46px 1fr auto}.cutRow input[type=range]{grid-row:2;grid-column:1/-1}.slot .grow{flex-basis:100%}}
+</style></head>
 <body><header><nav><div class="logo"><i data-i="logo"></i>Party<b>Deck</b></div><span class="grow"></span><button id="library">Audio library</button><button id="pair">Pair phone</button><button id="stop"><i data-i="stop"></i> Stop all</button></nav></header>
 <main><aside><div class="row"><h2>Program</h2><small>13 parts</small></div><div id="list"></div><a href="/voice.html" id="voice">Open voice rehearsal</a></aside>
 <section><div class="row"><div class="over"><span id="progress"></span></div><small id="connection">PC playback</small></div>
 <div class="row title"><h1 id="part"></h1><button id="jump">Program</button></div>
 <div id="meter"></div><article><div class="player"><img src="/cover.svg" alt=""><div class="grow"><div id="playing" class="over"></div><h2 id="song"></h2><small id="sub"></small></div><button id="pause" class="mint" aria-label="Play or pause"></button></div>
 <div class="mix"><label>Music<input id="music" type="range"><output id="mv"></output></label><label>Effects<input id="effects" type="range"><output id="ev"></output></label></div></article>
-<div id="tools"><button id="check">Sound check</button><button id="edit">Program builder</button><button id="mode">Smart mode</button></div>
+<div id="tools"><button id="saveMix" title="Remember both sliders for this part">Save mix</button><button id="check">Sound check</button><button id="edit">Program builder</button><button id="mode">Smart mode</button></div>
 <div id="dock"><div id="feedback" role="status"></div>
 <div id="transport"><button id="back" aria-label="Previous part">←</button><button id="go"></button><button id="advance" aria-label="Next part">→</button></div>
 <div id="quick"><button data-fast="applause">Claps</button><button data-fast="pick">Roll</button><button data-fast="see">Reaction</button><button data-fast="cheer">Cheer</button></div></div>
