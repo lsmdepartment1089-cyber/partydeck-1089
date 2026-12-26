@@ -30,6 +30,15 @@ part('Adult Game','Gather players with Kembot. Start Baile for each round and ta
 part('Cake Ceremony','Music waits while everyone stands. Start the birthday song, then switch to violin for the parents’ messages.',[
  ['cake','Sing together','Happy Birthday · Traditional',0,'once'],fx('blow','Blow the candles',6),fx('cheer','Cake applause',4),music('violin','Parents’ messages','Perfect · Violin',3)],true)
 part('Mealtime','Tap the announcement again to replay the effect. Add a meal background if you want music afterward.',[fx('meal','It’s meal time!',6),music('dinner','Meal background','Meal music',3)])
+part('Character Appearance','Introduce the special guest over Dance BGM. Tap Welcome when Grimace enters, then Dance and Photos when ready.',[
+ music('guestintro','Special guest','Dance BGM',3),
+ music('uptown','Welcome Grimace','Uptown Funky',1),
+ music('gimme','Grimace dance','Gimme Gimme BGM',2),
+ music('groove','Photos with Grimace','Let’s Groove BGM',3)])
+part('Closing Remarks','Start Winter Games as Grimace leaves and the parents speak. Tap Power for your closing speech, then Drop FX on your last line.',[
+ music('winter','Exit & parents’ messages','Winter Games BGM',3),
+ music('power','Host closing speech','Power BGM',1),
+ fx('finaldrop','Final Drop FX',6)])
 const uploadable=c=>['music','fx','once','drop'].includes(c.type)
 let s={part:0,bg:'pray',playing:false,fx:'',music:40,effects:80,custom:[],round:0,ready:false},db,urls={},bg=new Audio(),effect=new Audio(),toastTimer,preview=new Audio(),wakeHandle
 const say=t=>{clearTimeout(toastTimer);$('notice').textContent=t;toastTimer=setTimeout(()=>$('notice').textContent='',3600)}
@@ -62,7 +71,7 @@ function draw(){
  return '<button class="pad '+(active?'active':'')+'" style="--c:'+color+'" data-id="'+id+'"><div class="row">'+icon(isMusic?'music':a.sample==5?'drum':a.sample==4?'clap':isFX?'party':a.type=='resume'?'play':'stop')+'<small>'+(active?'Playing':String(j+1).padStart(2,'0'))+'</small></div><strong>'+a.label+'</strong><small>'+desc+'</small></button>'
  }).join('')
  if($('pads')._html!==padsHTML){$('pads').innerHTML=padsHTML;$('pads')._html=padsHTML}
- $('next').textContent=s.part==10?'Finish party':'Next · '+parts[s.part+1].name
+ $('next').textContent=s.part===parts.length-1?'Finish party':'Next · '+parts[s.part+1].name
 }
 let dragging=false
 for(let [id,o] of [['music','mv'],['effects','ev']]){
@@ -72,7 +81,7 @@ for(let [id,o] of [['music','mv'],['effects','ev']]){
  el.onchange=()=>{dragging=false;send(id,+el.value)}
  el.onpointercancel=()=>dragging=false
 }
-$('next').onclick=()=>s.part==10?send('stop'):send('part',s.part+1)
+$('next').onclick=()=>s.part===parts.length-1?send('stop'):send('part',s.part+1)
 $('pause').onclick=()=>send(s.playing?'pause':'resume')
 $('stop').onclick=()=>{preview.pause();send('stop')}
 $('silence').onclick=()=>send('silence')
@@ -105,7 +114,7 @@ function resume(){if(s.bg&&(!bg.src||bg.dataset.track!==s.bg))return cue(s.bg);i
 function perform({op,v}){
  if(remote||!s.ready)return
  if(op=='part'&&Number.isInteger(v)&&parts[v]){
- let old=s.part;quiet();s.part=v;s.round=0
+ let old=s.part;if(parts[v].wait||slots[parts[v].ids[0]].type==='fx')quiet();else stopFX();s.part=v;s.round=0
  if(v===7&&old!==7){s.before=s.music;gain('music',Math.min(15,s.music))}
  if(old===7&&v!==7)gain('music',s.before??40)
  if(!parts[v].wait)cue(parts[v].ids[0])
@@ -371,7 +380,11 @@ function library(){
  line.innerHTML='<div class="grow">'+a.song+'<small></small></div>'
  const label=line.querySelector('small')
  label.textContent=rec?rec.file.name+' · '+(!owner?'Local only':rec.pending?'Upload pending':row?.version===rec.version?'Synced':'Cached'):row?'Download needed':id==='cake'?'Built-in':'Demo'
- const listen=button(line,'',()=>{if(!preview.paused&&preview.src===new URL(source(id),location.href).href)return preview.pause();preview.src=source(id);preview.volume=.4;preview.play().catch(()=>say('Cannot play file'))})
+ const meter=document.createElement('small')
+ meter.id='scan-'+id;meter.style.color='#9ddacb'
+ meter.textContent=window.balanceInfo?.(id)||'Pending scan'
+ label.parentElement.append(meter)
+ const listen=button(line,'',()=>window.balancedPreview(id))
  listen.innerHTML=icon('play');listen.ariaLabel='Preview '+a.song
  const upload=button(line,rec||row?'Replace':'Upload',()=>chooseAudio(id,upload))
  if(rec||row){

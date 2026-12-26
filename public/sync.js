@@ -145,7 +145,7 @@ function pairing(){
 }
 function host(){
  if(!s.ready)return say('Audio is loading.')
- for(let a of [bg,effect])if(a.paused&&!a.src){a.src='/7.mp3';a.muted=true;a.play().catch(()=>{});a.pause();a.muted=false}
+
  const id=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000)
  join(id).then(()=>{if(room)pairing()})
 }
