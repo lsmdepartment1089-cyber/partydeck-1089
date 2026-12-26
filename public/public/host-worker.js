@@ -1,4 +1,4 @@
-const key='partydeck-shell-4.1.0'
+const key='partydeck-shell-4.2.0'
 const paths=['/','/remote/','/deck.css','/host.css','/client.js','/deck.js','/host.js','/sync.js','/cover.svg','/host.webmanifest','/host192.png','/host512.png',...Array.from({length:8},(_,i)=>'/'+i+'.mp3')]
 self.oninstall=e=>e.waitUntil(caches.open(key).then(c=>c.addAll(paths)))
 self.onactivate=e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('partydeck-shell-')&&k!==key).map(k=>caches.delete(k)))))

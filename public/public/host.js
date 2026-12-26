@@ -1,10 +1,17 @@
 // PC owns the rundown. The phone always follows confirmed state.
 const defaultOrder=parts.map((_,i)=>i)
-const steps=[['pray'],['girl','clap','stomp','turn','pose','magic','snap','pick','see'],['celebrate'],['katy'],['qa'],['warm','pass','freeze','resume'],['bring','drop'],['banana'],['kembot','baile','kembot','round2','dance','interview','reveal','applause'],['cake','blow','cheer','violin'],['meal','dinner']]
+const steps=[['pray'],['girl','clap','stomp','turn','pose','magic','snap','pick','see'],['celebrate'],['katy'],['qa'],['warm','pass','freeze','resume'],['bring','drop'],['banana'],['kembot','baile','kembot','round2','dance','interview','reveal','applause'],['cake','blow','cheer','violin'],['meal','dinner'],[...parts[11].ids],[...parts[12].ids]]
 const quickIDs=['applause','pick','see','cheer']
 function readSetting(k,d){try{return JSON.parse(localStorage.getItem('pd4:'+k))??d}catch{return d}}
 function saveSetting(k,d){try{localStorage.setItem('pd4:'+k,JSON.stringify(d))}catch{say('Settings unavailable on this device')}}
 const presets=readSetting('presets',[{name:'Birthday',order:defaultOrder,steps,levels:{}}])
+// Extend previously saved custom rundowns without reordering their original entries.
+for(const preset of presets){
+ for(const id of [11,12]){
+  if(!preset.order.includes(id))preset.order.splice(preset.order.indexOf(id-1)+1,0,id)
+  preset.steps[id]??=[...steps[id]]
+ }
+}
 let chosen=readSetting('chosen',0),plan=presets[chosen]||presets[0]
 const saved=readSetting('last',{})
 Object.assign(s,{order:plan.order,smart:true,part:plan.order.includes(saved.part)?saved.part:plan.order[0],pos:saved.pos||0,bg:'',music:saved.music??40,effects:saved.effects??80,before:saved.before,up:'',error:''})
@@ -19,11 +26,12 @@ function mixLevel(){bg.volume=s.music/100*(s.fx&&s.smart ? .32 : 1)}
 const oldGain=gain,oldQuietFX=stopFX
 gain=(k,v)=>{oldGain(k,v);mixLevel()}
 stopFX=()=>{afterMeal=false;oldQuietFX();mixLevel()}
-function upcoming(){return plan.steps[s.part][s.pos]||''}
+function upcoming(){if(s.part===10&&s.pos===1&&!urls.dinner)return '';return plan.steps[s.part][s.pos]||''}
 const basePerform=perform
 perform=({op,v})=>{
  if(remote||!s.ready)return
  s.error=''
+ if(['part','cue','stop'].includes(op))s.finished=false
  if(op==='quick'&&quickIDs.includes(v)){cue(v);changed();return}
  if(op==='smart'){s.smart=!s.smart;afterMeal=false;changed();return}
  if(op==='part'&&Number.isInteger(v)&&s.order.includes(v)){
@@ -66,7 +74,7 @@ document.querySelectorAll('[data-fast]').forEach(b=>b.onclick=()=>send('quick',b
 const baseDraw=draw
 draw=()=>{
  if(!remote){
- s.up=upcoming();mixLevel()
+ s.up=s.finished?'':upcoming();mixLevel()
  s.live=!!(s.playing&&!bg.paused&&bg.readyState>=2)
  s.fxLive=!!(s.fx&&!effect.paused&&effect.readyState>=2)
  if(s.ready)saveSetting('last',{part:s.part,pos:s.pos,music:s.music,effects:s.effects,before:s.before})
@@ -77,6 +85,9 @@ draw=()=>{
  $('meter').style.setProperty('--done',n/s.order.length*100+'%')
  $('next').textContent=name?'Next · '+name:'Finish party'
  $('go').textContent=s.up?'▶  '+slots[s.up].label:name?'Next · '+name:'Finish party'
+ const ending=s.fx==='finaldrop'
+ $('go').disabled=$('next').disabled=!!(s.finished||ending)
+ if(ending||s.finished)$('go').textContent=$('next').textContent=ending?'Playing final drop…':'Party ended'
  $('back').disabled=n===1
  $('advance').disabled=!name
  $('mode').textContent=s.smart?'Smart mode':'Manual mode'
@@ -84,6 +95,12 @@ draw=()=>{
  $('feedback').textContent=s.error||(s.fxLive?'FX • '+slots[s.fx].label:s.live?'Playing • '+slots[s.bg].song:s.playing?'Starting audio…':'Standing by')
  $('playing').textContent=(s.live?'Playing':s.playing?'Starting':'Standby')+(s.round?' · Round '+s.round:'')
  if(remote&&$('hold')){$('hold').textContent=(s.playing?'Pause':'Resume')+' · '+s.music+'%';$('hold').disabled=!s.bg}
+ if(s.finished){
+  $('playing').textContent='Party ended'
+  $('song').textContent='Thank you, guests!'
+  $('sub').textContent='Choose a program part to start again.'
+  $('feedback').textContent=s.error||'End of party · audio stopped'
+ }
  $('pause').disabled=!s.bg
  $('dock').classList.toggle('manual',!s.smart)
 }
@@ -285,6 +302,9 @@ if(!remote){
  bg.volume=s.music/100;effect.volume=s.effects/100
  bg.onended=()=>{s.playing=false;changed()}
  effect.onended=()=>{
+  if(s.fx==='finaldrop'){
+   s.fx='';s.finished=true;s.pos=0;s.round=0;s.error='';changed();return
+  }
   s.fx=''
   if(afterMeal&&s.part===10){afterMeal=false;perform({op:'cue',v:'dinner'})}
   else changed()
@@ -319,6 +339,7 @@ if(!remote){
   if(type==='pause'){bg.pause();s.playing=false;stopFX();return}
   if(type==='quiet'){quiet();return}
   if(type==='resume'){if(s.bg!=='pass')cue('pass');else resume();return}
+  if(id==='finaldrop'){bg.pause();s.bg='';s.playing=false}
   if(type==='fx'){stopFX();s.fx=id;mixLevel();effect.start(id,readyTrack,false);return}
   stopFX();s.bg=id;s.playing=true
   if(id==='baile')s.round=1
@@ -336,6 +357,8 @@ if(!remote){
  perform=cmd=>{
   if(!s.ready)return
   const {op,v}=cmd
+  if((s.finished||s.fx==='finaldrop')&&op==='quick'){changed();return}
+  if(s.fx==='finaldrop'&&op==='cue'&&v==='finaldrop'){changed();return}
   let id=op==='part'&&Number.isInteger(v)&&parts[v]&&!parts[v].wait?parts[v].ids[0]:
    op==='cue'&&parts[s.part].ids.includes(v)||op==='quick'&&quickIDs.includes(v)?v:''
   if(id==='round2')id='baile'
