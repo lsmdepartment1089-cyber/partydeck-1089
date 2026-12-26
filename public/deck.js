@@ -39,7 +39,7 @@ function dialog(name,body){
 }
 $('close').onclick=()=>$('modal').close()
 $('modal').onclose=()=>preview.pause()
-const list=()=>parts.map((p,i)=>'<button data-part="'+i+'" class="jump '+(s.part==i?'active':'')+'"><span>'+String(i+1).padStart(2,'0')+'</span>'+p.name+(i===s.part?icon('sound'):'')+'</button>').join('')
+const list=()=>(s.order||parts.map((_,i)=>i)).map((i,num)=>'<button data-part="'+i+'" class="jump '+(s.part==i?'active':'')+'"><span>'+String(num+1).padStart(2,'0')+'</span>'+parts[i].name+(i===s.part?icon('sound'):'')+'</button>').join('')
 $('jump').onclick=()=>dialog('Choose a part',list())
 document.addEventListener('click',e=>{let b=e.target.closest('[data-part],[data-id]');if(!b)return
  if(b.dataset.part!=null){$('modal').close();send('part',+b.dataset.part)}
@@ -53,7 +53,7 @@ function draw(){
  $('pause').innerHTML=icon(s.playing?'pause':'play')
  $('tip').textContent=p.tip
  for(let [id,o] of [['music','mv'],['effects','ev']]){if(document.activeElement!=$(id)||!dragging)$(id).value=s[id];$(o).textContent=$(id).value+'%'}
- $('pads').innerHTML=p.ids.map((id,j)=>{
+ const padsHTML=p.ids.map((id,j)=>{
  let a=slots[id],isFX=a.type=='fx',isMusic=['music','once','round'].includes(a.type),t=a.type=='round'?'baile':id
  let active=s.fx==id||s.bg==t&&s.playing&&(t!='baile'||s.round==(id=='round2'?2:1))
  let color=isMusic?'#65edd0':!isFX?'#ffb18e':['#ff97bb','#ffc27a','#b49cff','#8dc5ff','#f3dc77'][j%5]
@@ -61,6 +61,7 @@ function draw(){
  if((uploadable(a)||a.type=='round')&&!s.custom.includes(t)&&t!='cake')desc+=' · demo'
  return '<button class="pad '+(active?'active':'')+'" style="--c:'+color+'" data-id="'+id+'"><div class="row">'+icon(isMusic?'music':a.sample==5?'drum':a.sample==4?'clap':isFX?'party':a.type=='resume'?'play':'stop')+'<small>'+(active?'Playing':String(j+1).padStart(2,'0'))+'</small></div><strong>'+a.label+'</strong><small>'+desc+'</small></button>'
  }).join('')
+ if($('pads')._html!==padsHTML){$('pads').innerHTML=padsHTML;$('pads')._html=padsHTML}
  $('next').textContent=s.part==10?'Finish party':'Next · '+parts[s.part+1].name
 }
 let dragging=false
@@ -82,11 +83,11 @@ function quiet(){stopFX();bg.pause();s.playing=false;s.bg=''}
 function source(id){return urls[id]||'/'+slots[id].sample+'.mp3'}
 function play(a,id,resume=false){
  if(!resume){a.dataset.track=id;a.src=source(id);a.loop=slots[id].type=='music'&&id!='dance'}
- a.play().catch(e=>{if(e.name=='AbortError')return;fail(a)})
+ s.error='';a.play().then(()=>{if(!a.paused)changed()}).catch(e=>{if(e.name=='AbortError')return;fail(a)})
 }
 function fail(a){
  if(a==bg)s.playing=false;else s.fx=''
- say('Audio unavailable. Check the file or press Play on the PC.');changed()
+ s.error='Playback failed · check PC';mixLevel();say('Audio unavailable. Check the file or press Play on the PC.');changed()
 }
 function cue(id){
  let a=slots[id]

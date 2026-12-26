@@ -1,0 +1,1 @@
+{"name":"PartyDeck Host","short_name":"PartyDeck","start_url":"/remote/","scope":"/","display":"standalone","theme_color":"#101117","background_color":"#101117","icons":[{"src":"/host192.png","sizes":"192x192","type":"image/png"},{"src":"/host512.png","sizes":"512x512","type":"image/png"}]}

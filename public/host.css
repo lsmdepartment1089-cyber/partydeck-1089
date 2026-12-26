@@ -1,0 +1,47 @@
+body{--mint:#ffcf45;background:radial-gradient(ellipse at 80% 0,#202332,transparent 55%),#101117;min-height:100vh}
+#list button.active,.jump.active{background:#382e1c;border-color:#735d29}
+#tools,#transport,#quick{display:flex;gap:8px;margin-top:9px}
+#tools button,#quick button{flex:1;padding:7px}
+#tools [aria-pressed=true]{color:var(--mint)}
+#meter{height:4px;border-radius:5px;background:linear-gradient(90deg,var(--mint) var(--done),#333541 var(--done));margin-bottom:14px}
+#feedback{font-size:13px;text-align:center;color:#afead9;padding-top:10px;min-height:26px}
+#transport button{font-size:20px;min-width:50px}
+#transport #go{background:#ffcf45;flex:1;color:#211805;font-size:18px;min-height:60px;line-height:1.1;font-weight:800}
+.manual #transport{display:none}
+#quick button{background:#252734;color:#eddfff}
+#arrange .row{margin:5px 0}summary{cursor:pointer}summary span:before{content:'＋ ';color:var(--mint)}details[open] summary span:before{content:'− '}
+#arrange input{width:73px;padding:8px;margin:0;font-size:16px}
+#arrange details>div{padding:8px 8px 8px 14px;background:#101117;border-radius:12px}
+#preset{min-width:0;flex:1;font-size:16px;padding:10px}
+.remote #edit,.remote #check{display:none}
+.remote #dock{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,820px);background:#161821fa;border:1px solid #393d49;padding:0 12px calc(10px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;z-index:3;box-shadow:0 -10px 20px #0003}
+.remote #stop{width:100%;margin-top:8px;font-weight:800;letter-spacing:.5px;background:#65212d;color:white}
+.remote main{padding-bottom:calc(245px + env(safe-area-inset-bottom))}
+.remote #notice{bottom:calc(215px + env(safe-area-inset-bottom))}
+.remote #tools{float:right;margin:0 0 0 8px}
+.remote #mode,.remote #silence{font-size:13px;min-height:40px;padding:8px}
+.remote .cuehead{margin:9px 0}
+.remote #next{margin-top:10px}
+.remote .pad{min-height:65px}
+.remote header{padding-top:env(safe-area-inset-top)}
+.remote nav{height:55px}
+.remote #connection{color:#7aefd3}
+.remote #pads{clear:both}
+.remote #quick button{font-size:13px}
+.remote .mix label{font-size:13px}
+.remote .pad.active{background:#31342c}
+.remote .pad.active strong:before{content:''}
+@media(max-height:580px){.remote #dock{position:static;transform:none;margin-top:12px}.remote main{padding-bottom:20px}}
+@media(max-width:380px){.remote .cuehead h2{font-size:16px}.remote #transport #go{font-size:16px}.remote #quick button{padding:4px;font-size:12px}}
+.remote #trim{display:flex;gap:7px;float:left;width:60%;margin-top:8px}
+.remote #trim button{padding:5px;min-width:42px;font-size:18px}
+.remote #trim #hold{flex:1;font-size:13px;line-height:1.1}
+.remote #stop{width:38%;margin-left:auto}
+.remote #dock{display:flex;flex-direction:column}
+.remote #trim{order:4}
+.remote #stop{position:absolute;bottom:calc(10px + env(safe-area-inset-bottom));right:12px;width:34%;padding:6px}
+.remote #feedback{order:0}.remote #transport{order:1}.remote #quick{order:2}
+.remote #dock.manual #transport{display:none}
+@media(max-height:580px){.remote #dock{position:relative;left:0}}
+.remote #pads:has([data-id=baile].active) [data-id]:is([data-id=dribble],[data-id=exhibit],[data-id=otso],[data-id=spaghetti],[data-id=shoot]),.remote #pads:has([data-id=round2].active) [data-id]:is([data-id=dribble],[data-id=exhibit],[data-id=otso],[data-id=spaghetti],[data-id=shoot]){order:-1}
+.remote #pads [data-id=shoot]{grid-column:1/-1}

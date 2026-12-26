@@ -3,13 +3,13 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 const channels=[]
 function browser(phone){
- const els={},el=id=>els[id]??={style:{},dataset:{},value:0,close(){this.open=false},showModal(){this.open=true},classList:{toggle(){}}}
+ const els={},el=id=>els[id]??={style:{setProperty(){}},setAttribute(){},insertAdjacentHTML(){},appendChild(){},dataset:{},value:0,close(){this.open=false},showModal(){this.open=true},classList:{toggle(){}}}
  const ctx=vm.createContext({crypto,console,URL,location:{pathname:phone?'/remote/':'/',origin:'https://example.test',hash:''},document:{body:{},getElementById:el,addEventListener(){},querySelectorAll(){return []}},indexedDB:{open:()=>({})},Audio:class{paused=true;dataset={};play(){this.paused=false;return Promise.resolve()}pause(){this.paused=true}},window:{addEventListener(){},partyClient:{auth:{getSession:async()=>({data:{session:{user:{id:'test'}}}}),onAuthStateChange(){}},channel(topic,config){
  assert.ok(config.config.private)
  return {on(_,options,callback){this.callback=callback;return this},subscribe(fn){channels.push({topic,that:this});fn('SUBSCRIBED')},async send(m){for(const c of channels)if(c.topic===topic&&c.that!==this)c.that.callback(structuredClone(m));return 'ok'}}
  }}},setTimeout(){},setInterval(){},clearTimeout(){}})
  const run=src=>vm.runInContext(src,ctx)
- for(const f of ['deck','sync'])run(fs.readFileSync('public/'+f+'.js','utf8'))
+ for(const f of ['deck','host','sync'])run(fs.readFileSync('public/'+f+'.js','utf8'))
  return run
 }
 const pc=browser(false),mobile=browser(true)
@@ -29,3 +29,26 @@ for(const id of ['dribble','exhibit','otso','spaghetti','shoot']){tap('cue',id);
 tap('part',9);assert.ok(pc('!s.playing'));tap('cue','cake');tap('cue','violin');tap('part',10);assert.equal(pc('s.fx'),'meal')
 tap('stop');assert.ok(pc('bg.paused&&effect.paused'))
 console.log('PASS • simulated private relay, acknowledgments, audio commands, 11 parts and 34 slots')
+function next(id){
+ assert.equal(mobile("s.up"),id)
+ mobile("$('go').onclick()")
+ assert.equal(pc('JSON.stringify(s)'),mobile('JSON.stringify(s)'))
+}
+tap('part',1)
+for(const id of ['clap','stomp','turn','pose','magic','snap','pick','see'])next(id)
+assert.equal(pc('bg.volume'),.128)
+pc('effect.onended()')
+assert.equal(pc('bg.volume'),.4)
+tap('part',5)
+for(const id of ['pass','freeze','resume','freeze','resume'])next(id)
+tap('part',6)
+for(const id of ['drop','bring','drop','bring'])next(id)
+tap('part',8)
+for(const id of ['baile','kembot','round2','dance','interview','reveal','applause'])next(id)
+tap('part',9)
+assert.equal(pc('s.playing'),false)
+next('cake')
+pc("receive({kind:'cmd',n:lastSeq+1,from:partner,op:'cue',v:'violin',part:9,at:Date.now()-5000})")
+assert.equal(pc('s.bg'),'cake')
+tap('stop')
+console.log('PASS • smart sequences, ducking, repeats, late cue rejection and emergency stop')

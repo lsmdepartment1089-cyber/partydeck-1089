@@ -16,17 +16,19 @@ function post(msg){
  if(direct()){try{channel.send(JSON.stringify({...msg,from:device}));return}catch{clearPeer()}}
  relay(msg)
 }
+let pcStamp=0,stampAt=0,latestState=0,revision=0
 function send(op,v){
+ if(!guardTap(op,v))return
  if(!remote)return perform({op,v})
  if(!online||(!direct()&&!subscribed))return say('Connect to the PC first.')
  const n=++seq
  lastTap=Date.now()
- post({kind:'cmd',op,v,n,to:partner})
- const msg={kind:'cmd',op,v,n,to:partner}
- setTimeout(()=>{if(ack<n&&online){if(direct()&&subscribed)relay(msg);if(n===seq)setTimeout(()=>{if(ack<n&&online&&n===seq)say('No confirmation yet. Check the PC.')},1200)}},1500)
+ $('feedback').textContent='Sending…'
+ const msg={kind:'cmd',op,v,n,to:partner,at:pcStamp+Date.now()-stampAt,part:s.part};post(msg)
+ setTimeout(()=>{if(ack<n&&online){if(direct()&&subscribed&&op==='stop')relay(msg);if(n===seq)setTimeout(()=>{if(ack<n&&online&&n===seq)say('No confirmation yet. Check the PC.')},1200)}},1500)
 }
 function broadcast(){
- if(!remote&&partner)post({kind:'state',state:s,n:lastSeq,to:partner})
+ if(!remote&&partner)post({kind:'state',state:s,rev:++revision,clock:Date.now(),n:lastSeq,to:partner})
 }
 function receive(msg){
  if(!msg||msg.from===device||msg.to&&msg.to!==device)return
@@ -39,16 +41,22 @@ function receive(msg){
  }
  lastSeen=Date.now();online=true;broadcast()
  }else if(remote&&msg.kind==='state'){
- if(partner&&partner!==msg.from||msg.n<ack)return
+ if(partner&&partner!==msg.from||msg.n<ack||partner&&msg.rev<=latestState)return
+ latestState=msg.rev;pcStamp=msg.clock;stampAt=Date.now()
+ const received=msg.n>ack
+ seq=Math.max(seq,msg.n)
  lastSeen=Date.now();online=true;partner=msg.from;ack=msg.n
  const encoded=JSON.stringify(msg.state)
- if(encoded!==lastState){lastState=encoded;s=msg.state;draw()}
+ if(received||encoded!==lastState){lastState=encoded;s=msg.state;draw()}
  if($('pin')&&$('modal').open)$('modal').close()
  if(!direct()&&Date.now()-rtcTime>30000&&subscribed)link().catch(()=>{})
  }else if(msg.from!==partner)return
  else if(msg.kind==='bye'){clearPeer();partner='';online=false;rtcTime=0;ack=0;status('Peer disconnected');return}
  else if(!remote&&msg.kind==='cmd'&&msg.n>lastSeq){
- lastSeen=Date.now();lastSeq=msg.n;perform(msg)
+ lastSeen=Date.now();lastSeq=msg.n
+ if(msg.op!=='stop'&&(!Number.isFinite(msg.at)||Math.abs(Date.now()-msg.at)>2400||msg.part!==s.part)){
+ s.error='Late cue skipped · check current part';broadcast()
+ }else perform(msg)
  }else if(!remote&&msg.kind==='offer')link(msg.data).catch(()=>{})
  else if(remote&&msg.kind==='answer'&&msg.data.token===token&&pc?.signalingState==='have-local-offer')pc.setRemoteDescription(msg.data.desc).catch(()=>{})
  if(online)status(direct()?'Direct link':'Supabase relay')
