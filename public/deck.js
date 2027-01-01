@@ -15,13 +15,13 @@ function part(name,tip,items,wait=false){
 const fx=(id,label,n=7)=>[id,label,label,n,'fx']
 const music=(id,label,song,n=1,vol)=>[id,label,song,n,'music',vol]
 part('Opening Prayer','Start the prayer bed. Choose Energizer when everyone is ready.',[music('pray','Prayer music','Prayer background',3)])
-part('Energizer','Explain the five moves, then play Clap Snap. Let the celebrant pick someone during the drum roll.',[
+part('Energizer','Tap Clap or Stomp once for three hits. Upload one hit per clip. Then play Clap Snap. Let the celebrant pick someone during the drum roll.',[
  music('girl','Explain the steps','Girl in the Mirror'),fx('clap','Clap × 3'),fx('stomp','Stomp right × 3'),fx('turn','Turn around'),fx('pose','McDonald’s pose'),fx('magic','Happy Birthday!',6),music('snap','Do it together','Clap Snap',2),fx('pick','Drum roll',5),fx('see','Oh, I see!',4)])
 part('Introduction','Welcome the guests, then switch to Interview.',[music('celebrate','Welcome guests','Celebration')])
 part('Interview','Keep the music low while talking to guests.',[music('katy','Guest interviews','Birthday · Katy Perry',1)])
 part('Party House Rules','Explain the rules over the Q&A music.',[music('qa','Explain rules','Q&A background',3)])
 part('Pass the Balloon','Warm-up game · Tap Start passing, then Freeze to choose a player. Resume for the next pick.',[music('warm','Gather players','Warm-up loop',3),music('pass','Start passing','Pass the Balloon',2),['freeze','Freeze','Pause music',0,'pause'],['resume','Resume passing','Continue the track',0,'resume']])
-part('Bring Me','Call the item and tap Drop. Tap Prize after awarding the winner to restart the loop. Repeat for each item.',[music('bring','Prize / reset','Bring Me loop',3),['drop','Drop · item called','Drop music',6,'drop']])
+part('Bring Me','Call an item and choose any drop. Prize / reset returns to the loop. The yellow button cycles through uploaded drops.',[music('bring','Prize / reset','Bring Me loop',3),...[6,7,4,5,6].map((sample,i)=>[i?'drop'+(i+1):'drop','Drop '+(i+1),'Bring Me · Drop '+(i+1),sample,'drop'])])
 part('Longest Greetings','Kids game · Banana Chacha starts at 15%. Adjust Music while the kids hold their greeting.',[music('banana','Longest Greetings','Banana Chacha',2,15)])
 part('Adult Game','Gather players with Kembot. Start Baile for each round and tap the matching command. Use Reset between rounds.',[
  music('kembot','Gather / reset','Kembot'),music('baile','Start round 1','Baile',2),['round2','Start round 2','Baile',2,'round'],

@@ -26,6 +26,8 @@ function mixLevel(){bg.volume=s.music/100*(s.fx&&s.smart ? .32 : 1)}
 const oldGain=gain,oldQuietFX=stopFX
 gain=(k,v)=>{oldGain(k,v);mixLevel()}
 stopFX=()=>{afterMeal=false;oldQuietFX();mixLevel()}
+const dropIDs=parts[6].ids.slice(1)
+let previousDrop=''
 // Every named program has its own 13 mixes. Live slider movements stay temporary.
 function mixFor(index){
  const v=plan.mixes?.[index]
@@ -109,7 +111,14 @@ function importSetup(){
  input.click()
 }
 
-function upcoming(){if(s.part===10&&s.pos===1&&!urls.dinner)return '';return plan.steps[s.part][s.pos]||''}
+function upcoming(){if(s.part===10&&s.pos===1&&!urls.dinner)return '';
+ if(s.part===6&&s.pos===1){
+ const available=dropIDs.filter(id=>s.custom.includes(id))
+ if(!available.length)return 'drop'
+ return available[(available.indexOf(previousDrop)+1)%available.length]
+ }
+ return plan.steps[s.part][s.pos]||''
+}
 const basePerform=perform
 perform=({op,v})=>{
  if(remote||!s.ready)return
@@ -118,6 +127,7 @@ perform=({op,v})=>{
  if(op==='quick'&&quickIDs.includes(v)){cue(v);changed();return}
  if(op==='smart'){s.smart=!s.smart;afterMeal=false;changed();return}
  if(op==='part'&&Number.isInteger(v)&&s.order.includes(v)){
+ if(v===6)previousDrop=''
  s.pos=parts[v].wait?0:1
  }else if(op==='cue'&&parts[s.part].ids.includes(v)){
  const flow=plan.steps[s.part]
@@ -125,7 +135,7 @@ perform=({op,v})=>{
  if(idx<0)idx=flow.lastIndexOf(v)
  if(idx>=0)s.pos=idx+1
  if(s.part===5&&v==='resume')s.pos=flow.indexOf('freeze')
- if(s.part===6&&v==='drop')s.pos=0
+ if(s.part===6&&dropIDs.includes(v)){previousDrop=v;s.pos=0}
  }else if(op==='stop'){s.pos=0}
  basePerform({op,v})
  const id=op==='part'?parts[v]?.ids[0]:op==='cue'?v:''
@@ -497,13 +507,13 @@ if(!remote){
   }
   function cut(at,fade){
    if(!active)return
-   const {node,g}=active;active=null
-   node.onended=null
+   const {node,g,hits}=active;active=null
+   hits[hits.length-1].onended=null
    const p=g.gain,t=ctx.currentTime
    p.cancelScheduledValues(t)
    if(fade){p.setValueAtTime(p.value,t);p.linearRampToValueAtTime(0,at)}
    else p.setValueAtTime(0,t)
-   node.stop(at)
+   for(const hit of hits)hit.stop(at)
   }
   function start(id,r,loop,resuming=false){
    const {buffer,stats}=r
@@ -514,12 +524,23 @@ if(!remote){
    const from=resuming&&offset<stats.end?Math.max(offset,stats.start):stats.start
    g.gain.setValueAtTime(0,t);g.gain.setValueAtTime(0,at)
    g.gain.linearRampToValueAtTime(level*scale,at+(kind==='bg'&&slots[id].type==='music' ? .025 : .003))
+   // Use the audio clock for all hits. Keep the same gain, trim and ducking until the last hit.
+   const hits=[node]
    if(loop)node.start(at,from)
-   else node.start(at,from,stats.end-from)
+   else {
+    const duration=stats.end-from
+    const triple=kind==='fx'&&(id==='clap'||id==='stomp')
+    const spacing=Math.max(.40,duration+.025)
+    if(triple)for(let i=1;i<3;i++){
+     const hit=ctx.createBufferSource()
+     hit.buffer=buffer;hit.connect(g);hits.push(hit)
+    }
+    hits.forEach((hit,i)=>hit.start(at+i*spacing,from,duration))
+   }
    cut(at,true)
    rec=r;track=id;repeat=loop;offset=from
-   active={node,g,scale,at}
-   node.onended=()=>{if(active?.node!==node)return;active=null;offset=0;api.onended?.()}
+   active={node,g,scale,at,hits}
+   hits[hits.length-1].onended=()=>{if(active?.node!==node)return;active=null;offset=0;api.onended?.()}
   }
   const api={dataset:{},readyState:4,get paused(){return !active},get volume(){return level},
    set volume(v){if(v!==level)ramp(v)},
